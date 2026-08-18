@@ -1,0 +1,14 @@
+services:
+  trae-cli-proxy:
+    image: trae-cli-proxy
+    container_name: trae-cli-proxy
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    environment:
+      - TRAECLI_PERSONAL_ACCESS_TOKEN=${TRAECLI_PERSONAL_ACCESS_TOKEN}
+      - TRAECLI_HOST=${TRAECLI_HOST:-}
+      - DEFAULT_MODEL=${DEFAULT_MODEL:-GLM-5.2}
+      - TIMEOUT=${TIMEOUT:-120000}
+      - PORT=${PORT:-3000}
+      - API_KEY=${API_KEY:-}
+    restart: unless-stopped
