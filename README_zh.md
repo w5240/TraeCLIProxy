@@ -10,7 +10,6 @@
 - **18 个模型**：Doubao、GLM、MiniMax、Qwen、Kimi、DeepSeek 全系列
 - **API Key 认证**：可选，设置后所有请求需携带 `Authorization: Bearer`
 - **Token 认证**：通过 `TRAECLI_PERSONAL_ACCESS_TOKEN` 环境变量，适合 Docker/CI 自动化
-- **请求队列**：traecli 不支持并发，内置串行队列保证稳定
 
 ## 项目结构
 
@@ -19,7 +18,7 @@ trae-cli-proxy/
 ├── src/
 │   ├── index.js          # 入口
 │   ├── server.js         # Express 服务器
-│   ├── cli-handler.js    # CLI 调用封装（队列、流式、会话）
+│   ├── cli-handler.js    # CLI 调用封装（流式、会话）
 │   ├── openai-adapter.js # OpenAI 格式转换
 │   └── config.js         # 配置（模型列表、工具禁用）
 ├── Dockerfile
@@ -154,6 +153,7 @@ docker compose up -d
 | `PORT` | 服务端口 | 3000 |
 | `DEFAULT_MODEL` | 默认模型 | GLM-5.2 |
 | `TIMEOUT` | CLI 调用超时（毫秒） | 120000 |
+| `MAX_CONCURRENCY` | 最大并发 CLI 调用数（实测 5/10/20/30 并发均无阻塞，各进程独立响应 2.5s~4.2s） | 12 |
 | `TRAECLI_PERSONAL_ACCESS_TOKEN` | CLI 登录令牌（Docker 必需） | - |
 | `TRAECLI_HOST` | 企业专属域名（可选） | - |
 | `API_KEY` | API 接口认证 Key（可选，不设置则不校验） | - |

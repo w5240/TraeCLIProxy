@@ -10,7 +10,7 @@ app.listen(config.port, () => {
   console.log(`模型列表: http://localhost:${config.port}/v1/models`);
   console.log(`流式输出: 支持 (stream: true)`);
   console.log(`工具调用: 已禁用 (${config.disallowedTools.length} 个工具)`);
-  console.log(`请求队列: 串行处理`);
+  console.log(`并发限制: ${config.maxConcurrency} (MAX_CONCURRENCY)`);
   console.log('');
 
   if (config.traeToken) {

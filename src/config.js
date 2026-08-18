@@ -37,6 +37,7 @@ module.exports = {
   traeCliPath: process.env.TRAE_CLI_PATH || 'traecli',
   defaultModel: process.env.DEFAULT_MODEL || 'GLM-5.2',
   timeout: parseInt(process.env.TIMEOUT) || 120000,
+  maxConcurrency: parseInt(process.env.MAX_CONCURRENCY) || 12,
   traeToken: process.env.TRAECLI_PERSONAL_ACCESS_TOKEN || '',
   traeHost: process.env.TRAECLI_HOST || '',
   apiKey: process.env.API_KEY || '',

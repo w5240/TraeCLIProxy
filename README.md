@@ -12,7 +12,6 @@ Wrap the Trae Enterprise CLI as an OpenAI-compatible HTTP API for pure text mode
 - **18 Models**: Full lineup of Doubao, GLM, MiniMax, Qwen, Kimi, and DeepSeek
 - **API Key Auth**: Optional, all requests require `Authorization: Bearer` when enabled
 - **Token Auth**: `TRAECLI_PERSONAL_ACCESS_TOKEN` env var for Docker/CI automation
-- **Request Queue**: traecli doesn't support concurrency; built-in serial queue ensures stability
 
 ## Project Structure
 
@@ -21,7 +20,7 @@ trae-cli-proxy/
 ├── src/
 │   ├── index.js          # Entry point
 │   ├── server.js         # Express server
-│   ├── cli-handler.js    # CLI wrapper (queue, streaming, sessions)
+│   ├── cli-handler.js    # CLI wrapper (streaming, sessions)
 │   ├── openai-adapter.js # OpenAI format adapter
 │   └── config.js         # Configuration (models, tool disabling)
 ├── Dockerfile
@@ -156,6 +155,7 @@ Set the API base URL to `http://your-server:3000`.
 | `PORT` | Server port | 3000 |
 | `DEFAULT_MODEL` | Default model | GLM-5.2 |
 | `TIMEOUT` | CLI call timeout (ms) | 120000 |
+| `MAX_CONCURRENCY` | Max concurrent CLI calls (tested 5/10/20/30 concurrent, no blocking, each responds 2.5s~4.2s) | 12 |
 | `TRAECLI_PERSONAL_ACCESS_TOKEN` | CLI login token (required for Docker) | - |
 | `TRAECLI_HOST` | Enterprise custom domain (optional) | - |
 | `API_KEY` | API authentication key (optional, no auth if unset) | - |

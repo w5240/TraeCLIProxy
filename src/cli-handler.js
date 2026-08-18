@@ -1,6 +1,26 @@
 const { spawn } = require('child_process');
 const config = require('./config');
 
+// 并发限制 —— traecli 官方未公布最大并发数，保守限制
+let running = 0;
+const pending = [];
+
+function acquire() {
+  if (running < config.maxConcurrency) {
+    running++;
+    return Promise.resolve();
+  }
+  return new Promise(resolve => pending.push(resolve));
+}
+
+function release() {
+  running--;
+  if (pending.length > 0) {
+    running++;
+    pending.shift()();
+  }
+}
+
 // 会话存储 —— 映射 sessionId → 是否已有上下文
 const sessions = new Map();
 
@@ -16,7 +36,9 @@ function getOrCreateSession(sessionId) {
  * 非流式调用
  */
 function callTraeCli(prompt, options = {}) {
-  return _callTraeCli(prompt, options);
+  return acquire().then(() =>
+    _callTraeCli(prompt, options).finally(release)
+  );
 }
 
 async function _callTraeCli(prompt, options = {}) {
@@ -92,90 +114,90 @@ async function _callTraeCli(prompt, options = {}) {
  * 使用 --output-format stream-json --include-partial-messages
  */
 function callTraeCliStream(prompt, options = {}) {
-  return new Promise((resolve, reject) => {
+  return acquire().then(() =>
+    new Promise((resolve, reject) => {
     const { model = config.defaultModel, timeout = config.timeout, sessionId } = options;
 
-      const args = ['--print', '--output-format', 'stream-json', '--include-partial-messages'];
+    const args = ['--print', '--output-format', 'stream-json', '--include-partial-messages'];
 
-      args.push('-c', `model.name=${model}`);
+    args.push('-c', `model.name=${model}`);
 
-      for (const tool of config.disallowedTools) {
-        args.push('--disallowed-tool', tool);
-      }
+    for (const tool of config.disallowedTools) {
+      args.push('--disallowed-tool', tool);
+    }
 
-      if (sessionId) {
-        args.push('--session-id', sessionId);
-      }
+    if (sessionId) {
+      args.push('--session-id', sessionId);
+    }
 
-      args.push('-p', prompt);
+    args.push('-p', prompt);
 
-      console.log(`[CLI-STREAM] traecli ${args.join(' ')}`);
+    console.log(`[CLI-STREAM] traecli ${args.join(' ')}`);
 
-      const child = spawn(config.traeCliPath, args, {
-        env: process.env,
-        stdio: ['pipe', 'pipe', 'pipe'],
-      });
-
-      let stderr = '';
-      let fullContent = '';
-
-      child.stderr.on('data', (data) => { stderr += data.toString(); });
-
-      const timer = setTimeout(() => {
-        child.kill('SIGTERM');
-        reject(new Error(`CLI 流式超时 (${timeout}ms)`));
-      }, timeout);
-
-      // 逐行解析 JSON 流
-      let buffer = '';
-      child.stdout.on('data', (data) => {
-        buffer += data.toString();
-        const lines = buffer.split('\n');
-        buffer = lines.pop(); // 保留不完整的行
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          try {
-            const parsed = JSON.parse(line);
-
-            // stream_event 增量内容
-            if (parsed.type === 'stream_event' && parsed.delta?.content) {
-              fullContent += parsed.delta.content;
-              if (options.onChunk) {
-                options.onChunk(parsed.delta.content);
-              }
-            }
-
-            // assistant 完整消息
-            if (parsed.type === 'assistant' && parsed.message?.content) {
-              fullContent = parsed.message.content;
-            }
-
-            // result 最终结果
-            if (parsed.type === 'result') {
-              fullContent = parsed.result || fullContent;
-            }
-          } catch {
-            // 忽略解析失败的行
-          }
-        }
-      });
-
-      child.on('close', (code) => {
-        clearTimeout(timer);
-        if (code === 0) {
-          resolve({ content: fullContent, usage: null });
-        } else {
-          reject(new Error(`CLI 流式退出码 ${code}: ${stderr.slice(0, 500)}`));
-        }
-      });
-
-      child.on('error', (err) => {
-        clearTimeout(timer);
-        reject(new Error(`启动 CLI 失败: ${err.message}`));
-      });
+    const child = spawn(config.traeCliPath, args, {
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
-  });
+
+    let stderr = '';
+    let fullContent = '';
+
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      reject(new Error(`CLI 流式超时 (${timeout}ms)`));
+    }, timeout);
+
+    // 逐行解析 JSON 流
+    let buffer = '';
+    child.stdout.on('data', (data) => {
+      buffer += data.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // 保留不完整的行
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const parsed = JSON.parse(line);
+
+          // stream_event 增量内容
+          if (parsed.type === 'stream_event' && parsed.delta?.content) {
+            fullContent += parsed.delta.content;
+            if (options.onChunk) {
+              options.onChunk(parsed.delta.content);
+            }
+          }
+
+          // assistant 完整消息
+          if (parsed.type === 'assistant' && parsed.message?.content) {
+            fullContent = parsed.message.content;
+          }
+
+          // result 最终结果
+          if (parsed.type === 'result') {
+            fullContent = parsed.result || fullContent;
+          }
+        } catch {
+          // 忽略解析失败的行
+        }
+      }
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) {
+        resolve({ content: fullContent, usage: null });
+      } else {
+        reject(new Error(`CLI 流式退出码 ${code}: ${stderr.slice(0, 500)}`));
+      }
+    });
+
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      reject(new Error(`启动 CLI 失败: ${err.message}`));
+    });
+  }).finally(release));
 }
 
 module.exports = { callTraeCli, callTraeCliStream, getOrCreateSession };
