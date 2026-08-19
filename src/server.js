@@ -2,6 +2,7 @@ const express = require('express');
 const { handleChatCompletion } = require('./openai-adapter');
 const { callTraeCliStream } = require('./cli-handler');
 const { buildPrompt } = require('./openai-adapter');
+const { parseToolCall } = require('./tool-call-parser');
 const config = require('./config');
 
 const app = express();
@@ -81,14 +82,25 @@ app.post('/v1/chat/completions', async (req, res) => {
 
 // SSE 流式响应
 async function handleStreamRequest(req, res) {
+  const { messages, model, tools } = req.body;
+  const modelName = model || config.defaultModel;
+
+  // 工具调用模式：流式不支持 tool_calls 增量，回退到非流式
+  if (tools && tools.length > 0) {
+    try {
+      const response = await handleChatCompletion({ ...req.body, stream: false });
+      return res.json(response);
+    } catch (error) {
+      return handleError(res, error);
+    }
+  }
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
 
-  const { messages, model } = req.body;
-  const modelName = model || config.defaultModel;
   const chatId = `chatcmpl-${Date.now()}`;
   const created = Math.floor(Date.now() / 1000);
 
